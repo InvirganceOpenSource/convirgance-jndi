@@ -2,7 +2,7 @@
 
 ![Version](https://img.shields.io/badge/Version-pre&dash;release-blue) ![License](https://img.shields.io/badge/License-MIT-green) ![Repository](https://img.shields.io/badge/Platform-Java-gold)
 
-A lightweight, in-memory naming directory inspired by JNDI. Register objects - primarily `javax.sql.DataSource` instances - under simple names, then look them up from anywhere in your application. No application server, no `javax.naming`, no XML: just a thread-safe directory with JNDI-flavored semantics.
+A lightweight, in-memory implementation of the JNDI `javax.naming.Context` interface. Register objects - primarily `javax.sql.DataSource` instances - under standard JNDI names, then look them up from anywhere in your application. No application server required: the real `Context` API, standard `javax.naming` exceptions, and standard name semantics, running entirely in memory.
 
 ## Installation
 
@@ -18,53 +18,54 @@ Add the following dependency to your project:
 
 ## Usage
 
-### Data sources
+### As a Context
 
 The primary use case is registering data sources by name:
 
 ```java
 Directory directory = new Directory();
-directory.bindDataSource("jdbc/petclinic", dataSource);
-```
+directory.bind("jdbc/petclinic", dataSource);
 
-Look them up wherever they are needed and hand them to Convirgance (Core):
-
-```java
 DataSource source = directory.lookupDataSource("jdbc/petclinic");
 DBMS dbms = new DBMS(source);
 
 Iterable<JSONObject> results = dbms.query(new Query("select id, name from customers"));
 ```
 
-### Anything else
+### As a JNDI provider
 
-Any object can be bound and looked up by name:
+`DirectoryFactory` is an `InitialContextFactory`, so the directory can also be used as a standard JNDI provider:
 
 ```java
-directory.bind("queries/customers", new Query("select id, name from customers"));
+Hashtable<String, String> environment = new Hashtable<>();
+environment.put(Context.INITIAL_CONTEXT_FACTORY, "com.invirgance.convirgance.jndi.DirectoryFactory");
+environment.put(Context.PROVIDER_URL, "memory:");
 
-Query query = directory.lookup("queries/customers", Query.class);
+Context context = new InitialContext(environment);
+context.bind("jdbc/petclinic", dataSource);
+
+DataSource source = (DataSource) context.lookup("jdbc/petclinic");
 ```
 
-### Managing bindings
+Each distinct `PROVIDER_URL` maps to a single shared root directory, so bindings made through one `InitialContext` are visible to any other context created with the same URL.
 
-| Method | Description |
-|---|---|
-| `bind(name, object)` | Binds a name; throws `NameAlreadyBoundException` if the name is already taken |
-| `rebind(name, object)` | Binds a name, replacing any existing binding |
-| `unbind(name)` | Removes a binding; throws `NameNotFoundException` if the name is not bound |
-| `lookup(name)` | Returns the bound object; throws `NameNotFoundException` if the name is not bound |
-| `lookup(name, type)` | Type-safe lookup; throws `NamingException` if the bound object is not of the expected type |
-| `bound(name)` | Checks whether a name is bound |
-| `list()` | Returns all `Binding` entries (name, object, bound time), sorted by name |
-| `size()` / `clear()` | Inspects or empties the directory |
+### JNDI semantics
 
-Names are trimmed and case-insensitive (`JDBC/MyDB` and `jdbc/mydb` refer to the same binding). Directories are independent of each other, and each instance is thread-safe.
+- **Composite names**: `jdbc/petclinic` addresses an object inside a `jdbc` subcontext. `bind` and `rebind` create missing intermediate subcontexts automatically. Names are case-sensitive.
+- **Lazy bindings**: binding a `Referenceable` object stores its `Reference`; `lookup` resolves `Reference` and `ObjectFactory` bindings through `NamingManager`, so objects can be materialized on demand. `lookupLink` returns the raw binding.
+- **Subcontexts**: `createSubcontext` / `destroySubcontext`; `list` / `listBindings` enumerate bindings; `rename` moves bindings, including across parents.
+- **Exceptions**: the standard `javax.naming` hierarchy (`NamingException`, `NameNotFoundException`, `NameAlreadyBoundException`, ...).
+- **Lifecycle**: a directory is purely in-memory (nothing is persisted), `close()` is a no-op, and each directory is thread-safe. Operations spanning multiple contexts (such as rename) are not atomic.
+
+### Conveniences beyond Context
+
+- `lookup(name, Class<T>)` - type-safe lookup
+- `bindDataSource(name, source)` / `lookupDataSource(name)` - data-source shortcuts
 
 ## Design notes
 
-- Deliberately lightweight: no dependency on `javax.naming`, and no subcontexts, referrals, or marshalling. This is a naming directory, not a naming service.
-- In-memory only: bindings live for the lifetime of the `Directory` instance.
+- Implements `javax.naming.Context` directly. The `javax.naming` API ships with the JDK, so there is no extra dependency.
+- Deliberately in-memory: no persistence, referrals, or remote contexts. This is a naming directory, not a naming service.
 - Extensible by composition: bind any object and the directory becomes its local registry.
 
 ## Documentation
