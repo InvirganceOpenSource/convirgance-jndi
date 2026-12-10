@@ -49,6 +49,21 @@ DataSource source = (DataSource) context.lookup("jdbc/petclinic");
 
 Each distinct `PROVIDER_URL` maps to a single shared root directory, so bindings made through one `InitialContext` are visible to any other context created with the same URL.
 
+### With Convirgance (Core)'s DBMS.lookup
+
+`DBMS.lookup` creates a standard no-arg `InitialContext`, so it can be pointed at the directory with JVM system properties:
+
+```
+-Djava.naming.factory.initial=com.invirgance.convirgance.jndi.DirectoryFactory
+-Djava.naming.provider.url=memory:
+```
+
+Then `DBMS.lookup("jdbc/petclinic")` retrieves the bound data source directly:
+
+```java
+DBMS dbms = DBMS.lookup("jdbc/petclinic");
+```
+
 ### JNDI semantics
 
 - **Composite names**: `jdbc/petclinic` addresses an object inside a `jdbc` subcontext. `bind` and `rebind` create missing intermediate subcontexts automatically. Names are case-sensitive.

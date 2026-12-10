@@ -435,4 +435,44 @@ public class DirectoryTest
         assertEquals("Alice", rows.get(0).get("name"));
         assertEquals("Bob", rows.get(1).get("name"));
     }
+
+    @Test
+    public void testDBMSLookup() throws NamingException
+    {
+        String initialFactory = System.getProperty(Context.INITIAL_CONTEXT_FACTORY);
+        String providerUrl = System.getProperty(Context.PROVIDER_URL);
+
+        try
+        {
+            TestDatabase database = new TestDatabase();
+            database.register("select id, name from customers", TestDatabase.row("id", 1, "name", "Alice"));
+
+            Hashtable<Object, Object> environment = new Hashtable<>();
+            environment.put(Context.PROVIDER_URL, "memory:dbms-lookup");
+
+            Context context = new DirectoryFactory().getInitialContext(environment);
+            context.bind("jdbc/test", database);
+
+            System.setProperty(Context.INITIAL_CONTEXT_FACTORY, DirectoryFactory.class.getName());
+            System.setProperty(Context.PROVIDER_URL, "memory:dbms-lookup");
+
+            DBMS dbms = DBMS.lookup("jdbc/test");
+            assertNotNull(dbms);
+
+            List<JSONObject> rows = new ArrayList<>();
+
+            for(JSONObject row : dbms.query(new Query("select id, name from customers"))) rows.add(row);
+
+            assertEquals(1, rows.size());
+            assertEquals("Alice", rows.get(0).get("name"));
+        }
+        finally
+        {
+            if(initialFactory == null) System.clearProperty(Context.INITIAL_CONTEXT_FACTORY);
+            else System.setProperty(Context.INITIAL_CONTEXT_FACTORY, initialFactory);
+
+            if(providerUrl == null) System.clearProperty(Context.PROVIDER_URL);
+            else System.setProperty(Context.PROVIDER_URL, providerUrl);
+        }
+    }
 }
