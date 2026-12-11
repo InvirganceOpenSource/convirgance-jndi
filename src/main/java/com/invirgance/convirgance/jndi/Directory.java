@@ -514,7 +514,7 @@ public class Directory implements Context
         {
             object = context.bindings.get(prefix.get(i));
 
-            if(object instanceof Directory directory) context = directory;
+            if(object instanceof Directory) context = (Directory)object;
             else if(object == null) throw new NameNotFoundException("Name not found: " + prefix.get(i));
             else throw new NamingException("Not a context: " + prefix.get(i));
         }
@@ -541,7 +541,7 @@ public class Directory implements Context
             component = prefix.get(i);
             object = current.bindings.computeIfAbsent(component, getDirectoryLambda(current));
             
-            if(object instanceof Directory directory) context = directory;
+            if(object instanceof Directory) context = (Directory)object;
             else throw new NamingException("Not a context: " + component);
         }
 
@@ -551,11 +551,14 @@ public class Directory implements Context
     private Object materialize(Object object, String leaf, Name name, Directory context) throws NamingException
     {
         Object instance = null;
+        Reference reference;
+        ObjectFactory factory;
             
-        if(object instanceof Reference reference)
+        if(object instanceof Reference)
         {
             try
             {
+                reference = (Reference)object;
                 instance = NamingManager.getObjectInstance(reference, name, context, getEnvironment());
             }
             catch(Exception e)
@@ -568,10 +571,11 @@ public class Directory implements Context
             return instance;
         }
 
-        if(object instanceof ObjectFactory factory)
+        if(object instanceof ObjectFactory)
         {
             try
             {
+                factory = (ObjectFactory)object;
                 instance = factory.getObjectInstance(null, name, context, getEnvironment());
             }
             catch(Exception e)
@@ -602,6 +606,7 @@ public class Directory implements Context
     private static NamingException resolutionFailure(String message, Exception cause)
     {
         NamingException exception = new NamingException(message + ": " + cause.getMessage());
+        
         exception.initCause(cause);
 
         return exception;
@@ -609,7 +614,7 @@ public class Directory implements Context
 
     private static String getClassName(Object object)
     {
-        if(object instanceof Reference reference) return reference.getClassName();
+        if(object instanceof Reference) return ((Reference)object).getClassName();
 
         return object.getClass().getName();
     }
