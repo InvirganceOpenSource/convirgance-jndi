@@ -490,9 +490,11 @@ public class Directory implements Context
     private static Object toStoredObject(Object object, Name name) throws NamingException
     {
         Reference reference;
+        Referenceable referenceable;
         
-        if(object instanceof Referenceable referenceable)
+        if(object instanceof Referenceable)
         {
+            referenceable = (Referenceable)object;
             reference = referenceable.getReference();
             
             if(reference == null) throw new NamingException("Referenceable at " + name + " returned a null reference");
