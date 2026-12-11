@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import javax.naming.Binding;
 import javax.naming.CompositeName;
 import javax.naming.Context;
@@ -75,7 +76,6 @@ import javax.sql.DataSource;
  */
 public class Directory implements Context
 {
-
     private static final NameParser DEFAULT_PARSER = new DefaultNameParser();
 
     private final Directory parent;
@@ -103,13 +103,17 @@ public class Directory implements Context
     @Override
     public Object lookup(Name name) throws NamingException
     {
+        Directory context;
+        String leaf;
+        Object object;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(name.isEmpty()) return this;
 
-        Directory context = resolveContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
-
-        Object object = context.bindings.get(leaf);
+        context = resolveContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
+        object = context.bindings.get(leaf);
+        
         if(object == null) throw new NameNotFoundException("Name not found: " + name);
 
         return materialize(object, leaf, name, context);
@@ -124,13 +128,17 @@ public class Directory implements Context
     @Override
     public Object lookupLink(Name name) throws NamingException
     {
+        Directory context;
+        String leaf;
+        Object object;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(name.isEmpty()) return this;
 
-        Directory context = resolveContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
-
-        Object object = context.bindings.get(leaf);
+        context = resolveContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
+        object = context.bindings.get(leaf);
+        
         if(object == null) throw new NameNotFoundException("Name not found: " + name);
 
         return object;
@@ -145,14 +153,16 @@ public class Directory implements Context
     @Override
     public void bind(Name name, Object object) throws NamingException
     {
+        Directory context;
+        String leaf;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(object == null) throw new NamingException("object cannot be null");
         if(name.isEmpty()) throw new NamingException("cannot bind an empty name");
 
         object = toStoredObject(object, name);
-
-        Directory context = resolveOrCreateContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
+        context = resolveOrCreateContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
 
         if(context.bindings.putIfAbsent(leaf, object) != null) throw new NameAlreadyBoundException("Name already bound: " + leaf);
     }
@@ -166,14 +176,16 @@ public class Directory implements Context
     @Override
     public void rebind(Name name, Object object) throws NamingException
     {
+        Directory context;
+        String leaf;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(object == null) throw new NamingException("object cannot be null");
         if(name.isEmpty()) throw new NamingException("cannot rebind an empty name");
 
         object = toStoredObject(object, name);
-
-        Directory context = resolveOrCreateContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
+        context = resolveOrCreateContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
 
         context.bindings.put(leaf, object);
     }
@@ -187,11 +199,14 @@ public class Directory implements Context
     @Override
     public void unbind(Name name) throws NamingException
     {
+        Directory context;
+        String leaf;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(name.isEmpty()) throw new NamingException("cannot unbind an empty name");
 
-        Directory context = resolveContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
+        context = resolveContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
 
         if(context.bindings.remove(leaf) == null) throw new NameNotFoundException("Name not found: " + name);
     }
@@ -205,22 +220,30 @@ public class Directory implements Context
     @Override
     public void rename(Name oldName, Name newName) throws NamingException
     {
+        Directory oldContext;
+        Directory newContext;
+                
+        String oldLeaf;
+        String newLeaf;
+        Object object;
+        
         if(oldName == null) throw new NamingException("oldName cannot be null");
         if(newName == null) throw new NamingException("newName cannot be null");
         if(oldName.isEmpty() || newName.isEmpty()) throw new NamingException("cannot rename an empty name");
 
-        Directory oldContext = resolveContext(oldName.getPrefix(oldName.size() - 1));
-        String oldLeaf = oldName.get(oldName.size() - 1);
-
-        Object object = oldContext.bindings.remove(oldLeaf);
+        oldContext = resolveContext(oldName.getPrefix(oldName.size() - 1));
+        oldLeaf = oldName.get(oldName.size() - 1);
+        object = oldContext.bindings.remove(oldLeaf);
+        
         if(object == null) throw new NameNotFoundException("Name not found: " + oldName);
 
-        Directory newContext = resolveOrCreateContext(newName.getPrefix(newName.size() - 1));
-        String newLeaf = newName.get(newName.size() - 1);
+        newContext = resolveOrCreateContext(newName.getPrefix(newName.size() - 1));
+        newLeaf = newName.get(newName.size() - 1);
 
         if(newContext.bindings.putIfAbsent(newLeaf, object) != null)
         {
             oldContext.bindings.put(oldLeaf, object);
+            
             throw new NameAlreadyBoundException("Name already bound: " + newLeaf);
         }
     }
@@ -234,13 +257,17 @@ public class Directory implements Context
     @Override
     public Context createSubcontext(Name name) throws NamingException
     {
+        Directory context;
+        String leaf;
+        Directory created;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(name.isEmpty()) throw new NamingException("cannot create a subcontext with an empty name");
 
-        Directory context = resolveOrCreateContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
-
-        Directory created = new Directory(context, leaf);
+        context = resolveOrCreateContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
+        created = new Directory(context, leaf);
+        
         if(context.bindings.putIfAbsent(leaf, created) != null) throw new NameAlreadyBoundException("Name already bound: " + leaf);
 
         return created;
@@ -255,13 +282,17 @@ public class Directory implements Context
     @Override
     public void destroySubcontext(Name name) throws NamingException
     {
+        Directory context;
+        String leaf;
+        Object object;
+        
         if(name == null) throw new NamingException("name cannot be null");
         if(name.isEmpty()) throw new NamingException("cannot destroy an empty name");
 
-        Directory context = resolveContext(name.getPrefix(name.size() - 1));
-        String leaf = name.get(name.size() - 1);
-
-        Object object = context.bindings.get(leaf);
+        context = resolveContext(name.getPrefix(name.size() - 1));
+        leaf = name.get(name.size() - 1);
+        object = context.bindings.get(leaf);
+        
         if(object == null) throw new NameNotFoundException("Name not found: " + name);
         if(!(object instanceof Directory)) throw new NamingException("Not a subcontext: " + leaf);
 
@@ -280,7 +311,11 @@ public class Directory implements Context
         Directory context = resolveContext(name);
         List<NameClassPair> list = new ArrayList<>();
 
-        for(var entry : context.bindings.entrySet()) list.add(new NameClassPair(entry.getKey(), getClassName(entry.getValue())));
+        for(var entry : context.bindings.entrySet())
+        {
+            list.add(new NameClassPair(entry.getKey(), getClassName(entry.getValue())));
+        }
+        
         list.sort(Comparator.comparing(NameClassPair::getName));
 
         return toEnumeration(list);
@@ -297,13 +332,18 @@ public class Directory implements Context
     {
         Directory context = resolveContext(name);
         List<Binding> list = new ArrayList<>();
+        
+        Object object;
+        String className;
 
         for(var entry : context.bindings.entrySet())
         {
-            Object object = entry.getValue();
-            String className = getClassName(object);
+            object = entry.getValue();
+            className = getClassName(object);
+            
             list.add(new Binding(entry.getKey(), className, tryMaterialize(object, entry.getKey(), name, context)));
         }
+        
         list.sort(Comparator.comparing(Binding::getName));
 
         return toEnumeration(list);
@@ -330,10 +370,10 @@ public class Directory implements Context
     @Override
     public Name composeName(Name prefix, Name suffix) throws NamingException
     {
+        CompositeName composed = new CompositeName();
+        
         if(prefix == null) throw new NamingException("prefix cannot be null");
         if(suffix == null) throw new NamingException("suffix cannot be null");
-
-        CompositeName composed = new CompositeName();
 
         for(int i = 0; i < prefix.size(); i++) composed.add(prefix.get(i));
         for(int i = 0; i < suffix.size(); i++) composed.add(suffix.get(i));
@@ -351,7 +391,6 @@ public class Directory implements Context
     public Object addToEnvironment(String propName, Object propVal) throws NamingException
     {
         if(propName == null) throw new NamingException("propName cannot be null");
-
         if(propVal == null) return environment.remove(propName);
 
         return environment.put(propName, propVal);
@@ -360,9 +399,12 @@ public class Directory implements Context
     @Override
     public Object removeFromEnvironment(String propName) throws NamingException
     {
+        Object value;
+        
         if(propName == null) throw new NamingException("propName cannot be null");
 
-        Object value = environment.remove(propName);
+        value = environment.remove(propName);
+        
         if(value == null) throw new NameNotFoundException("Environment name not found: " + propName);
 
         return value;
@@ -398,6 +440,7 @@ public class Directory implements Context
     public <T> T lookup(String name, Class<T> type) throws NamingException
     {
         Object object = lookup(name);
+        
         if(!type.isInstance(object)) throw new NamingException("Bound object is not a " + type.getName() + ": " + name);
 
         return type.cast(object);
@@ -446,9 +489,12 @@ public class Directory implements Context
 
     private static Object toStoredObject(Object object, Name name) throws NamingException
     {
+        Reference reference;
+        
         if(object instanceof Referenceable referenceable)
         {
-            Reference reference = referenceable.getReference();
+            reference = referenceable.getReference();
+            
             if(reference == null) throw new NamingException("Referenceable at " + name + " returned a null reference");
 
             return reference;
@@ -460,10 +506,11 @@ public class Directory implements Context
     private Directory resolveContext(Name prefix) throws NamingException
     {
         Directory context = this;
+        Object object;
 
         for(int i = 0; i < prefix.size(); i++)
         {
-            Object object = context.bindings.get(prefix.get(i));
+            object = context.bindings.get(prefix.get(i));
 
             if(object instanceof Directory directory) context = directory;
             else if(object == null) throw new NameNotFoundException("Name not found: " + prefix.get(i));
@@ -472,17 +519,26 @@ public class Directory implements Context
 
         return context;
     }
+    
+    private Function<String, Directory> getDirectoryLambda(Directory current)
+    {
+        return key -> new Directory(current, key);
+    }
 
     private Directory resolveOrCreateContext(Name prefix) throws NamingException
     {
         Directory context = this;
+        Directory current;
+        
+        String component;
+        Object object;
 
         for(int i = 0; i < prefix.size(); i++)
         {
-            Directory current = context;
-            String component = prefix.get(i);
-
-            Object object = current.bindings.computeIfAbsent(component, key -> new Directory(current, key));
+            current = context;
+            component = prefix.get(i);
+            object = current.bindings.computeIfAbsent(component, getDirectoryLambda(current));
+            
             if(object instanceof Directory directory) context = directory;
             else throw new NamingException("Not a context: " + component);
         }
@@ -492,9 +548,10 @@ public class Directory implements Context
 
     private Object materialize(Object object, String leaf, Name name, Directory context) throws NamingException
     {
+        Object instance = null;
+            
         if(object instanceof Reference reference)
         {
-            Object instance = null;
             try
             {
                 instance = NamingManager.getObjectInstance(reference, name, context, getEnvironment());
@@ -511,7 +568,6 @@ public class Directory implements Context
 
         if(object instanceof ObjectFactory factory)
         {
-            Object instance = null;
             try
             {
                 instance = factory.getObjectInstance(null, name, context, getEnvironment());
@@ -623,7 +679,6 @@ public class Directory implements Context
 
     private static final class DefaultNameParser implements NameParser
     {
-
         @Override
         public Name parse(String name) throws NamingException
         {

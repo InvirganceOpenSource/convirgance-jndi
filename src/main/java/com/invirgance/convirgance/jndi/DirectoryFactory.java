@@ -52,7 +52,6 @@ import javax.naming.spi.InitialContextFactory;
  */
 public class DirectoryFactory implements InitialContextFactory
 {
-
     private static final Map<String, Directory> directories = new ConcurrentHashMap<>();
 
     @Override
