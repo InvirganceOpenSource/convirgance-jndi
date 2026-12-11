@@ -64,6 +64,19 @@ Then `DBMS.lookup("jdbc/petclinic")` retrieves the bound data source directly:
 DBMS dbms = DBMS.lookup("jdbc/petclinic");
 ```
 
+### Helper: RegisterDirectory
+
+`com.invirgance.convirgance.jndi.util.RegisterDirectory` provides static helpers for registering and looking up data sources without managing a `Context` yourself:
+
+```java
+RegisterDirectory.register("jdbc/petclinic", dataSource);
+
+DataSource source = RegisterDirectory.lookupDataSource("jdbc/petclinic");
+```
+
+- `register` uses the current JNDI. If no JNDI provider is available, it bootstraps the in-memory directory through system properties and retries; it throws `NameAlreadyBoundException` if the name is already bound.
+- `lookupDataSource` reads from the current JNDI only - it never bootstraps - and returns `null` if JNDI is unavailable or the name is not bound.
+
 ### JNDI semantics
 
 - **Composite names**: `jdbc/petclinic` addresses an object inside a `jdbc` subcontext. `bind` and `rebind` create missing intermediate subcontexts automatically. Names are case-sensitive.
